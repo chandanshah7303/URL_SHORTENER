@@ -42,6 +42,10 @@ function App() {
   const [form, setForm] = useState({ originalUrl: '', title: '' })
   const [copied, setCopied] = useState('')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [activePage, setActivePage] = useState<'dashboard' | 'settings'>(() => window.location.hash === '#settings' ? 'settings' : 'dashboard')
+  const [profileName, setProfileName] = useState(() => user?.name || '')
+  const [emailUpdates, setEmailUpdates] = useState(() => localStorage.getItem('linkforge.emailUpdates') !== 'false')
+  const [activityAlerts, setActivityAlerts] = useState(() => localStorage.getItem('linkforge.activityAlerts') !== 'false')
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
@@ -73,6 +77,14 @@ function App() {
     const timer = window.setTimeout(() => setNotice(''), 3200)
     return () => window.clearTimeout(timer)
   }, [notice])
+  useEffect(() => {
+    const syncHash = () => setActivePage(window.location.hash === '#settings' ? 'settings' : 'dashboard')
+    window.addEventListener('hashchange', syncHash)
+    return () => window.removeEventListener('hashchange', syncHash)
+  }, [])
+  useEffect(() => {
+    if (user) setProfileName(user.name)
+  }, [user])
 
   const filteredUrls = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -151,6 +163,27 @@ function App() {
     } catch (requestError) { setError(requestError instanceof Error ? requestError.message : 'Could not delete this link.') }
   }
 
+  function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = profileName.trim()
+    if (name.length < 2) {
+      setError('Please enter a name with at least 2 characters.')
+      return
+    }
+    const updatedUser = user ? { ...user, name } : null
+    if (updatedUser) {
+      localStorage.setItem(USER_KEY, JSON.stringify(updatedUser))
+      setUser(updatedUser)
+      setNotice('Your profile has been updated.')
+    }
+  }
+
+  function updatePreference(key: 'linkforge.emailUpdates' | 'linkforge.activityAlerts', value: boolean) {
+    localStorage.setItem(key, String(value))
+    if (key === 'linkforge.emailUpdates') setEmailUpdates(value)
+    else setActivityAlerts(value)
+  }
+
   if (!token || !user) {
     return <main className="auth-page">
       <section className="auth-visual">
@@ -178,14 +211,31 @@ function App() {
     <aside className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}>
       <a className="brand" href="#dashboard"><span className="brand-mark"><Link2 size={19} /></span> linkforge<span className="brand-period">.</span></a>
       <div className="workspace-label">WORKSPACE</div><button className="workspace-switch"><span className="workspace-avatar">{initials(user.name)}</span><span className="workspace-details"><b>{user.name}'s space</b><small>Free plan</small></span><ChevronDown size={15} /></button>
-      <div className="sidebar-label">OVERVIEW</div><nav className="side-nav" aria-label="Main navigation"><a className="nav-item nav-active" href="#dashboard" onClick={() => setMobileNavOpen(false)}><BarChart3 size={17} />Dashboard</a><a className="nav-item" href="#links" onClick={() => setMobileNavOpen(false)}><Link2 size={17} />My links<span className="nav-count">{urls.length}</span></a></nav>
+      <div className="sidebar-label">OVERVIEW</div><nav className="side-nav" aria-label="Main navigation"><a className={`nav-item ${activePage === 'dashboard' ? 'nav-active' : ''}`} href="#dashboard" onClick={() => { setActivePage('dashboard'); setMobileNavOpen(false) }}><BarChart3 size={17} />Dashboard</a><a className="nav-item" href="#links" onClick={() => { setActivePage('dashboard'); setMobileNavOpen(false); window.setTimeout(() => document.getElementById('links')?.scrollIntoView({ behavior: 'smooth' }), 0) }}><Link2 size={17} />My links<span className="nav-count">{urls.length}</span></a></nav>
       <div className="sidebar-promo"><span className="promo-icon"><Zap size={16} /></span><b>Make it memorable</b><p>One good link can make a lasting first impression.</p><span className="promo-decoration">✳</span></div>
-      <div className="sidebar-bottom"><a className="nav-item" href="#settings"><Settings2 size={17} />Settings</a><div className="profile-row"><span className="profile-avatar">{initials(user.name)}</span><span className="profile-info"><b>{user.name}</b><small>{user.email}</small></span><button aria-label="Sign out" className="icon-button profile-logout" onClick={logout}><LogOut size={17} /></button></div></div>
+      <div className="sidebar-bottom"><a className={`nav-item ${activePage === 'settings' ? 'nav-active' : ''}`} href="#settings" onClick={() => { setActivePage('settings'); setMobileNavOpen(false) }}><Settings2 size={17} />Settings</a><div className="profile-row"><span className="profile-avatar">{initials(user.name)}</span><span className="profile-info"><b>{user.name}</b><small>{user.email}</small></span><button aria-label="Sign out" className="icon-button profile-logout" onClick={logout}><LogOut size={17} /></button></div></div>
     </aside>
     {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={20} /></button><div className="breadcrumb">Workspace <span>/</span> <b>Dashboard</b></div></div><div className="topbar-right"><span className="status-indicator"><i /> All systems operational</span><button className="top-avatar" title={user.name}>{initials(user.name)}</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={20} /></button><div className="breadcrumb">Workspace <span>/</span> <b>{activePage === 'settings' ? 'Settings' : 'Dashboard'}</b></div></div><div className="topbar-right"><span className="status-indicator"><i /> All systems operational</span><button className="top-avatar" title={user.name}>{initials(user.name)}</button></div></header>
       <div className="page-content">
+        {activePage === 'settings' && <>
+          <section className="settings-header"><div><div className="section-kicker">WORKSPACE PREFERENCES</div><h1>Settings</h1><p>Manage your profile and workspace notifications.</p></div></section>
+          <section className="settings-grid">
+            <article className="settings-card profile-settings-card"><div className="settings-card-heading"><span className="settings-card-icon"><ShieldCheck size={18} /></span><div><h2>Profile</h2><p>Keep your account information up to date.</p></div></div>
+              <form className="settings-form" onSubmit={saveProfile}><label>Full name<input value={profileName} onChange={(event) => setProfileName(event.target.value)} minLength={2} maxLength={50} required /></label><label>Email address<input value={user.email} type="email" disabled /></label>{error && <div className="inline-error" role="alert">{error}</div>}<div className="settings-actions"><button className="button button-primary" type="submit">Save changes</button></div></form>
+            </article>
+            <article className="settings-card"><div className="settings-card-heading"><span className="settings-card-icon settings-card-icon-purple"><Settings2 size={18} /></span><div><h2>Notifications</h2><p>Choose what you want to hear about.</p></div></div>
+              <div className="preference-row"><div><b>Email updates</b><span>Product news and account updates</span></div><button type="button" role="switch" aria-label="Email updates" aria-checked={emailUpdates} className={`toggle-switch ${emailUpdates ? 'toggle-on' : ''}`} onClick={() => updatePreference('linkforge.emailUpdates', !emailUpdates)}><i /></button></div>
+              <div className="preference-row"><div><b>Link activity alerts</b><span>Notifications when your links receive clicks</span></div><button type="button" role="switch" aria-label="Link activity alerts" aria-checked={activityAlerts} className={`toggle-switch ${activityAlerts ? 'toggle-on' : ''}`} onClick={() => updatePreference('linkforge.activityAlerts', !activityAlerts)}><i /></button></div>
+            </article>
+            <article className="settings-card plan-card"><div className="settings-card-heading"><span className="settings-card-icon settings-card-icon-green"><Zap size={18} /></span><div><h2>Current plan</h2><p>Your LinkForge workspace plan.</p></div></div><div className="plan-details"><div><span>FREE WORKSPACE</span><b>Free plan</b></div><div className="plan-links"><span>{urls.length}</span><small>Links created</small></div></div><button className="button button-outline" type="button" onClick={() => setNotice('You are already using the Free plan.')}>View plan details</button></article>
+            <article className="settings-card danger-card"><div className="settings-card-heading"><div><h2>Session</h2><p>Sign out of this device.</p></div></div><button className="button button-danger" type="button" onClick={logout}><LogOut size={16} />Sign out</button></article>
+          </section>
+          <footer className="page-footer"><span>© {CURRENT_YEAR} LinkForge</span><span>Made for links that go places <ExternalLink size={13} /></span></footer>
+        </>}
+
+        {activePage === 'dashboard' && <>
         <section className="welcome-row"><div><div className="section-kicker">YOUR LINK WORKSPACE</div><h1>Good to see you, {user.name.split(' ')[0]} <span className="wave">✳</span></h1><p>Here’s what’s happening with your links today.</p></div><button className="button button-primary create-top" onClick={() => setFormOpen(true)}><Plus size={17} /> Create a link</button></section>
         <section className="stats-grid" aria-label="Link statistics"><StatCard label="Total links" value={urls.length.toLocaleString()} icon={<Link2 size={17} />} color="violet" foot="In your workspace" data={[28,38,31,50,42,63,53,78,60,84,73,100]} /><StatCard label="Total clicks" value={totalClicks.toLocaleString()} icon={<TrendingUp size={17} />} color="green" foot="Tracked across all links" data={[36,27,44,40,58,48,68,61,77,65,87,100]} /><StatCard label="Active links" value={`${activeCount} / ${urls.length}`} icon={<Zap size={17} />} color="blue" foot="Ready to share" progress={urls.length ? activeCount / urls.length * 100 : 0} /><StatCard label="Avg. clicks / link" value={urls.length ? (totalClicks / urls.length).toFixed(1) : '0'} icon={<BarChart3 size={17} />} color="amber" foot="Across your links" data={[60,37,50,31,64,44,74,49,80,57,91,71]} /></section>
         <section className="quick-create"><div className="quick-create-icon"><Sparkles size={19} /></div><div className="quick-create-copy"><b>Shorten a link in seconds</b><span>Paste a long URL and we’ll make it share-ready.</span></div><button className="button button-dark" onClick={() => setFormOpen(true)}>Create a link <ArrowRight size={16} /></button><span className="quick-decoration" aria-hidden="true">↗</span></section>
@@ -203,6 +253,7 @@ function App() {
           </tbody></table></div>
           <div className="table-footer"><span>Showing <b>{filteredUrls.length ? 1 : 0}–{filteredUrls.length}</b> of <b>{urls.length}</b> links</span><div className="pagination"><button disabled aria-label="Previous page">‹</button><span>1</span><button disabled aria-label="Next page">›</button></div></div>
         </section><footer className="page-footer"><span>© {CURRENT_YEAR} LinkForge</span><span>Made for links that go places <ExternalLink size={13} /></span></footer>
+        </>}
       </div>
     </main>
     {formOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFormOpen(false) }}><section className="link-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-header"><span className="modal-icon"><Link2 size={19} /></span><button className="icon-button modal-close" aria-label="Close" onClick={() => setFormOpen(false)}><X size={19} /></button></div><div className="section-kicker">NEW SHORT LINK</div><h2 id="modal-title">Make it shorter.</h2><p className="modal-description">Paste the destination URL and we’ll create a link you can share anywhere.</p><form className="create-form" onSubmit={createUrl}><label>Destination URL<input type="url" placeholder="https://example.com/your-very-long-link" value={form.originalUrl} onChange={(event) => setForm((current) => ({ ...current, originalUrl: event.target.value }))} autoFocus required /></label><label>Name <span className="optional-label">OPTIONAL</span><input type="text" placeholder="e.g. Summer campaign" maxLength={100} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} /></label>{error && <div className="inline-error" role="alert">{error}</div>}<div className="modal-actions"><button type="button" className="button button-outline" onClick={() => setFormOpen(false)}>Cancel</button><button type="submit" className="button button-primary" disabled={formBusy}>{formBusy ? <LoaderCircle className="spin" size={16} /> : <Zap size={16} />}Create short link</button></div></form><div className="modal-safe-note"><ShieldCheck size={14} /> Your links are private to your workspace.</div></section></div>}
